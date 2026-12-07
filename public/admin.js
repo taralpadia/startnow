@@ -9,7 +9,7 @@ const ago = (d) => { const m = Math.round((Date.now() - new Date(d)) / 60000); i
 let TAB = 'overview';
 
 async function api(method, path, body) {
-  const res = await fetch(`/admin/api${path}`, { method, credentials: 'same-origin', headers: body !== undefined ? { 'content-type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const res = await fetch(`/admin/api${path}`, { method, credentials: 'same-origin', headers: method !== 'GET' ? { 'content-type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/login') { showLogin(); throw new Error('Please log in again.'); }
   if (!res.ok) throw new Error(data.error || `Error ${res.status}`);

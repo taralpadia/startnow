@@ -104,7 +104,7 @@ const isCarried = (t) => t.status === 'todo' && deadlineOf(t) < new Date();
 async function api(method, path, body) {
   const res = await fetch(path, {
     method, credentials: 'same-origin',
-    headers: body !== undefined ? { 'content-type': 'application/json' } : {},
+    headers: method !== 'GET' ? { 'content-type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401 && !path.startsWith('/api/state')) { location.reload(); throw new Error('Signed out'); }

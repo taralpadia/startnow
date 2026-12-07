@@ -47,7 +47,8 @@ async function main() {
 
   // Basic CSRF protection: state-changing API calls must be JSON (browsers can't send that cross-site without CORS).
   app.use(['/api', '/admin/api'], (req, res, next) => {
-    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.path.startsWith('/cron')) return next();
+    // DELETE carries no body, and browsers can't send it cross-site without CORS approval, so it's safe.
+    if (['GET', 'HEAD', 'OPTIONS', 'DELETE'].includes(req.method) || req.path.startsWith('/cron')) return next();
     if (!req.is('application/json')) return res.status(415).json({ error: 'JSON required.' });
     next();
   });
