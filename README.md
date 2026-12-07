@@ -84,7 +84,7 @@ Open `https://<your-app>.onrender.com/admin` and log in with **Taral Padia** (or
 ## ⚠️ The free database lasts 30 days
 Render's free Postgres expires 30 days after creation, with a 14-day grace period before deletion. To stay on the free tier, about every 4 weeks:
 1. `/admin` → **Backup & system** → **Download backup**.
-2. Render → **New → Postgres** (Free, same region: Singapore) → copy its **Internal Database URL**.
+2. Render → **New → Postgres** (Free, same region: Oregon) → copy its **Internal Database URL**.
 3. In the web service's **Environment**, replace `DATABASE_URL` with the new URL and save (the app redeploys and creates its tables).
 4. Delete the old database, then `/admin` → **Restore backup** with your file. Students stay signed in after they sign in again once.
 

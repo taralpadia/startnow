@@ -1,11 +1,12 @@
 # Render Blueprint: one free web service + one free Postgres database.
 # In Render: New > Blueprint > pick this GitHub repo.
+# Region is Oregon (US) because Google's Gemini API refuses requests from Render's Singapore servers.
 services:
   - type: web
     name: start-now
     runtime: node
     plan: free
-    region: singapore
+    region: oregon
     buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
@@ -35,6 +36,6 @@ services:
 databases:
   - name: start-now-db
     plan: free
-    region: singapore
+    region: oregon
     databaseName: startnow
     user: startnow
