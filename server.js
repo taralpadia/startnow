@@ -67,9 +67,16 @@ async function main() {
   app.use('/api', api);
   app.use('/admin/api', admin);
 
-  app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
-  app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: isProd ? '1h' : 0 }));
-  app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+  app.get('/admin', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'admin.html')); });
+  // Browsers re-check files on every visit (cheap with ETags), so a new deploy shows up immediately.
+  app.use(express.static(path.join(__dirname, 'public'), {
+    extensions: ['html'],
+    setHeaders: (res, file) => {
+      if (/\.(svg|png|webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'public, max-age=86400');
+      else res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+  app.get('*', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

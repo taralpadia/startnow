@@ -200,12 +200,14 @@ table.data th { color: var(--muted); font-size: .8rem; text-transform: uppercase
 .req { color: #9b3557; }
 @media (max-width: 560px) { .pform { grid-template-columns: 1fr; } }
 
-@media (max-width: 1440px) and (min-width: 721px) {
-  .topnav .brand .bt { display: none; }
+/* The top bar is wider than the page so all seven sections fit; the brand name shows only when there's room. */
+.topnav .inner { max-width: 1340px; }
+@media (min-width: 721px) {
   .navlinks a { padding: .4rem .42rem; font-size: .82rem; }
   #logoutBtn { padding: .35rem .6rem; }
   .topnav .inner { gap: .35rem; }
 }
+@media (min-width: 721px) and (max-width: 1499px) { .topnav .brand .bt { display: none; } }
 
 /* tabs inside a card */
 .seg { display: flex; gap: .3rem; background: var(--soft); border-radius: 999px; padding: .25rem; }
