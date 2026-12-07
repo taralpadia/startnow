@@ -162,12 +162,15 @@ async function system(c) {
     <div class="card"><h3>Setup status</h3>
       <div class="kv"><span>Google sign-in</span>${ok(s.google)}</div>
       <div class="kv"><span>Invite emails (Brevo)</span>${ok(s.email)}</div>
-      <div class="kv"><span>Break It Down AI (Gemini)</span>${ok(s.ai, 'Connected', 'Using built-in planner')}</div>
+      <div class="kv"><span>Break It Down AI (Gemini)</span>${ok(s.ai, 'Key set', 'Using built-in planner')}</div>
+      ${s.ai ? `<div class="kv small"><span>AI model working</span><span>${s.aiStatus.workingModel ? `${esc(s.aiStatus.workingModel)} · ${dt(s.aiStatus.lastOkAt)}` : 'not yet confirmed'}</span></div>
+      ${s.aiStatus.lastError ? `<div class="small" style="background:var(--blush);border-radius:12px;padding:.5rem .7rem;margin:.4rem 0"><b>Last AI error</b> (${dt(s.aiStatus.lastErrorAt)}): ${esc(s.aiStatus.lastError)}</div>` : ''}` : ''}
       <div class="kv"><span>Reminder pinger secret</span>${ok(s.cronSecret)}</div>
       <div class="kv"><span>Last reminder check</span><span>${s.lastTick ? dt(s.lastTick) : '–'}</span></div>
       <div class="kv"><span>Last GitHub Actions ping</span><span>${s.lastExternalTick ? dt(s.lastExternalTick) : 'never'}</span></div>
       <div class="kv"><span>Admin password</span><span>${s.defaultPassword ? 'Built-in default' : 'Set by ADMIN_PASSWORD'}</span></div>
-      <button class="btn white sm" id="runRem" style="margin-top:.7rem">Run reminder check now</button></div>
+      <div class="row" style="margin-top:.7rem"><button class="btn white sm" id="runRem">Run reminder check now</button><button class="btn white sm" id="testAi">Test AI</button></div>
+      <div id="aiResult" class="small" style="margin-top:.5rem"></div></div>
     <div class="card blush"><h3>⚠️ Free database: 30-day limit</h3>
       <p class="small">Render's free Postgres database expires 30 days after it was created (you then get 14 days to upgrade before it is deleted). To stay free, download a backup, create a new free database, point the app at it, and restore the backup here.</p>
       <div class="kv small"><span>Database size</span><b>${esc(s.dbSize)} of 1 GB</b></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -176,6 +179,13 @@ async function system(c) {
     <div class="card"><h3>💾 Download backup</h3><p class="small">A JSON file with every table: users, tasks, goals, check-ins, journal, focus sessions, groups, invites, notifications and email log.</p><a class="btn" href="/admin/api/export">Download backup</a></div>
     <div class="card"><h3>♻️ Restore backup</h3><p class="small"><b>This replaces all current data</b> with the backup's contents.</p><input type="file" id="restoreFile" accept="application/json,.json"><button class="btn danger" id="restoreBtn" style="margin-top:.6rem">Restore</button></div>
   </div>`;
+  $('#testAi').onclick = async () => {
+    const out = $('#aiResult'); out.textContent = 'Asking Gemini… (can take up to 30 seconds)';
+    try {
+      const r = await api('POST', '/test-ai', {});
+      out.innerHTML = r.ok ? `✅ AI is working (model <b>${esc(r.model)}</b>). Sample: “${esc(r.title)}”, step 1: ${esc(r.firstStep)}` : `❌ ${esc(r.error)}`;
+    } catch (e) { out.textContent = `❌ ${e.message}`; }
+  };
   $('#runRem').onclick = async () => { const r = await api('POST', '/run-reminders', {}); toast(`Sent ${r.sent || 0} reminders.`); render(); };
   $('#restoreBtn').onclick = async () => {
     const f = $('#restoreFile').files[0]; if (!f) { toast('Choose a backup file first.'); return; }

@@ -579,6 +579,7 @@ function renderBreakdown() {
       <form id="bdAnswer" class="row"><input type="text" name="answer" style="flex:1" required maxlength="500" placeholder="Your answer…" aria-label="Your answer"><button class="btn" type="submit">Continue</button></form></div>` : ''}
     ${r && r.steps ? `<div class="card span2">
       <h2>${esc(r.title)}</h2><p>${esc(r.intro)}</p>
+      ${r.source === 'ai' ? '<p class="small muted">✨ Planned with AI for this specific task.</p>' : S.data.aiEnabled ? '<p class="small muted">The AI couldn\'t answer just now, so these steps come from the built-in planner. Try again in a minute for a plan made for this exact task.</p>' : ''}
       <h3>Your 5 steps</h3>
       <ol class="steps">${r.steps.map((s, i) => `<li><div class="h">${esc(s.heading)}</div><div>${esc(s.detail)}</div><div class="small muted" style="margin-top:.3rem">📅 Aim for ${fmtDate(dates[i])}</div></li>`).join('')}</ol>
       <div class="firstgoal">👉 Your first goal: ${esc(r.firstGoal)}</div>

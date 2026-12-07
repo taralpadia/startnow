@@ -31,26 +31,102 @@ function validate(obj) {
   };
 }
 
-async function aiBreakdown(task, context) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-  const userText = `${task}${context ? `\n\nExtra details from the user: ${context}` : ''}`;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+// ---------- Gemini (free tier) ----------
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+const DEFAULT_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+const status = { workingModel: null, lastOkAt: null, lastError: null, lastErrorAt: null };
+
+class AiError extends Error {
+  constructor(message, httpStatus, modelMissing = false) { super(message); this.httpStatus = httpStatus; this.modelMissing = modelMissing; }
+}
+
+function friendly(httpStatus, body) {
+  let msg = '';
+  try { msg = JSON.parse(body).error.message || ''; } catch { msg = String(body || '').slice(0, 200); }
+  if (httpStatus === 400 && /api key not valid|API_KEY_INVALID/i.test(msg)) return 'The GEMINI_API_KEY is not valid. Create a new key at aistudio.google.com/apikey and paste it into Render.';
+  if (httpStatus === 403) return `Google refused the key (403): ${msg}. Make sure it's a Gemini API key from aistudio.google.com/apikey, not a Google sign-in key.`;
+  if (httpStatus === 429) return `Gemini's free-tier limit was reached (429). It resets after a minute or at midnight Pacific time. ${msg}`;
+  return `Gemini ${httpStatus}: ${msg}`;
+}
+
+// Finds models this key can use, best first (used if the configured model name no longer exists).
+async function discoverModels(key) {
+  const res = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new AiError(friendly(res.status, await res.text()), res.status);
+  const data = await res.json();
+  const score = (n) => (/latest/.test(n) ? 4 : 0) + (/lite/.test(n) ? 0 : 2) + (/preview|exp/.test(n) ? 0 : 1);
+  return (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => m.name.replace(/^models\//, ''))
+    .filter((n) => /flash/.test(n) && !/(image|tts|audio|live|embed|vision|robotics|computer)/.test(n))
+    .sort((a, b) => score(b) - score(a));
+}
+
+function extractJson(text) {
+  const cleaned = String(text || '').replace(/```(json)?/g, '').trim();
+  const a = cleaned.indexOf('{'); const b = cleaned.lastIndexOf('}');
+  if (a === -1 || b <= a) throw new AiError('The AI reply had no JSON in it.', 0);
+  return JSON.parse(cleaned.slice(a, b + 1));
+}
+
+async function callModel(model, key, userText) {
+  const res = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT + JSON_INSTRUCTIONS }] },
       contents: [{ role: 'user', parts: [{ text: userText.slice(0, 2000) }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 2048 },
+      // Newer Gemini models "think" before answering and that counts towards this limit, so keep it roomy.
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 8192 },
     }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(45000),
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const body = await res.text();
+    const missing = res.status === 404 || (res.status === 400 && /not found|not supported|unknown model/i.test(body));
+    throw new AiError(friendly(res.status, body), res.status, missing);
+  }
   const data = await res.json();
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-  const json = JSON.parse(text.replace(/^```(json)?|```$/g, '').trim());
-  return validate(json);
+  const cand = data.candidates && data.candidates[0];
+  if (!cand) throw new AiError(`Gemini returned no answer${data.promptFeedback?.blockReason ? ` (blocked: ${data.promptFeedback.blockReason})` : ''}.`, 200);
+  const text = (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+  let json;
+  try { json = extractJson(text); } catch (e) {
+    throw new AiError(`The AI reply could not be read${cand.finishReason && cand.finishReason !== 'STOP' ? ` (it stopped early: ${cand.finishReason})` : ''}.`, 200);
+  }
+  const out = validate(json);
+  if (!out) throw new AiError('The AI reply did not contain 5 steps.', 200);
+  return out;
+}
+
+async function aiBreakdown(task, context) {
+  const key = (process.env.GEMINI_API_KEY || '').trim();
+  if (!key) return null;
+  const userText = `${task}${context ? `\n\nExtra details from the user: ${context}` : ''}`;
+  const tried = new Set();
+  let candidates = [...new Set([status.workingModel, (process.env.GEMINI_MODEL || '').trim(), ...DEFAULT_MODELS].filter(Boolean))];
+  let discovered = false;
+  let lastErr = null;
+  while (candidates.length) {
+    const model = candidates.shift();
+    if (tried.has(model)) continue;
+    tried.add(model);
+    try {
+      const out = await callModel(model, key, userText);
+      Object.assign(status, { workingModel: model, lastOkAt: new Date().toISOString() });
+      return { ...out, model };
+    } catch (e) {
+      lastErr = e;
+      console.warn(`Gemini model ${model} failed: ${e.message}`);
+      if (e.httpStatus === 401 || e.httpStatus === 403 || e.httpStatus === 429 || (e.httpStatus === 400 && !e.modelMissing)) break;
+      if (e.modelMissing && !discovered && !candidates.length) {
+        discovered = true;
+        candidates = (await discoverModels(key)).filter((m) => !tried.has(m)).slice(0, 4);
+        if (!candidates.length) lastErr = new AiError('No Gemini Flash model is available to this API key.', 404);
+      }
+    }
+  }
+  throw lastErr || new AiError('Gemini did not answer.', 0);
 }
 
 // ---------- Built-in planner (used when no AI key is set, or AI fails) ----------
@@ -142,13 +218,28 @@ function localBreakdown(task) {
 }
 
 async function breakdown(task, context) {
+  let aiError = null;
   try {
     const ai = await aiBreakdown(task, context);
     if (ai) return { ...ai, source: 'ai' };
   } catch (e) {
+    aiError = e.message;
+    Object.assign(status, { lastError: e.message, lastErrorAt: new Date().toISOString() });
     console.warn('AI breakdown failed, using built-in planner:', e.message);
   }
-  return localBreakdown(task);
+  return { ...localBreakdown(task), aiError };
 }
 
-module.exports = { breakdown };
+// Used by the admin panel's "Test AI" button.
+async function testAi() {
+  if (!(process.env.GEMINI_API_KEY || '').trim()) return { ok: false, error: 'GEMINI_API_KEY is not set on Render.' };
+  try {
+    const r = await aiBreakdown('Prepare for my data structures exam next week');
+    return { ok: true, model: r.model, title: r.title, firstStep: r.steps[0].heading };
+  } catch (e) {
+    Object.assign(status, { lastError: e.message, lastErrorAt: new Date().toISOString() });
+    return { ok: false, error: e.message };
+  }
+}
+
+module.exports = { breakdown, testAi, aiStatus: () => ({ ...status }) };

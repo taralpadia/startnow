@@ -5,6 +5,7 @@ const { pool, q, getSetting } = require('./db');
 const { notify } = require('./push');
 const { sendEmail, mailConfigured } = require('./mail');
 const { tick } = require('./reminders');
+const { testAi, aiStatus } = require('./breakdown');
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Taral Padia';
 const router = express.Router();
@@ -155,6 +156,7 @@ router.get('/system', wrap(async (req, res) => {
     google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
     email: mailConfigured(),
     ai: Boolean(process.env.GEMINI_API_KEY),
+    aiStatus: aiStatus(),
     cronSecret: Boolean(process.env.CRON_SECRET),
     lastTick: await getSetting('last_tick'),
     lastExternalTick: await getSetting('last_external_tick'),
@@ -169,6 +171,7 @@ router.post('/test-email', wrap(async (req, res) => {
   res.json(await sendEmail({ to, subject: 'Start Now test email ✅', html: '<p>Email from Start Now is working.</p>', text: 'Email from Start Now is working.', kind: 'test' }));
 }));
 
+router.post('/test-ai', wrap(async (req, res) => res.json(await testAi())));
 router.post('/run-reminders', wrap(async (req, res) => res.json(await tick())));
 
 // ---- backup & restore (move to a new free database before the old one expires) ----
