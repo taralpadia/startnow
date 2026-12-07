@@ -255,7 +255,7 @@ function taskItem(t) {
   if (t.status === 'todo') meta.push(`<span>· ${timeLeft(t)}</span>`);
   const actions = t.status === 'todo'
     ? `<button class="btn sm" data-act="done" data-id="${t.id}">Done</button><button class="btn ghost sm" data-act="later" data-id="${t.id}">Later</button>`
-    : `<button class="btn ghost sm" data-act="reopen" data-id="${t.id}">Reopen</button>`;
+    : `<button class="btn ghost sm" data-act="reopen" data-id="${t.id}">${t.status === 'postponed' ? 'Do it now' : 'Reopen'}</button>`;
   return `<li class="task ${t.status === 'done' ? 'done' : ''}"><div class="body"><div class="title">${esc(t.title)}</div><div class="meta">${meta.join(' ')}</div></div>
     <div class="actions">${actions}<button class="btn ghost sm" data-act="edit" data-id="${t.id}" aria-label="Edit ${esc(t.title)}">Edit</button><button class="btn ghost sm" data-act="delete" data-id="${t.id}" aria-label="Delete ${esc(t.title)}">Delete</button></div></li>`;
 }
@@ -386,7 +386,9 @@ function renderDashboard() {
   const todays = todo.filter((t) => t.due_date <= today).sort((a, b) => deadlineOf(a) - deadlineOf(b));
   const upcoming = todo.filter((t) => t.due_date > today).sort((a, b) => deadlineOf(a) - deadlineOf(b));
   const doneToday = d.tasks.filter((t) => t.status === 'done' && dayOf(t.completed_at) === today);
-  const doneList = d.tasks.filter((t) => t.status === 'done').sort((a, b) => new Date(b.completed_at) - new Date(a.completed_at)).slice(0, 8);
+  const doneAll = d.tasks.filter((t) => t.status === 'done').sort((a, b) => new Date(b.completed_at) - new Date(a.completed_at));
+  const doneList = doneAll.slice(0, 20);
+  const tab = S.doneTab || 'done';
   const postponed = d.tasks.filter((t) => t.status === 'postponed').sort((a, b) => new Date(a.snooze_at) - new Date(b.snooze_at));
   const check = d.checks.find((c) => c.day === today);
   const focusToday = d.sessions.filter((s) => s.day === today).reduce((a, s) => a + s.minutes, 0);
@@ -423,10 +425,18 @@ function renderDashboard() {
       ${taskList(upcoming, 'No upcoming deadlines yet.')}
     </div>
     <div class="card">
-      <h3>✅ Completed & saved for later</h3>
-      ${postponed.length ? `<div class="small muted" style="font-weight:700;margin-top:.4rem">Saved for later</div>${taskList(postponed, '')}` : ''}
-      <div class="small muted" style="font-weight:700;margin-top:.4rem">Recently completed</div>
-      ${taskList(doneList, 'Completed tasks will show up here.')}
+      <div class="seg" role="tablist" aria-label="Completed and saved for later">
+        <button role="tab" id="tab-done" aria-controls="panel-done" aria-selected="${tab === 'done'}" data-dtab="done">✅ Completed <span class="tag">${doneAll.length}</span></button>
+        <button role="tab" id="tab-later" aria-controls="panel-later" aria-selected="${tab === 'later'}" data-dtab="later">⏰ Saved for later <span class="tag">${postponed.length}</span></button>
+      </div>
+      <div role="tabpanel" id="panel-done" aria-labelledby="tab-done" ${tab === 'done' ? '' : 'hidden'}>
+        ${taskList(doneList, 'Tasks you finish will show up here. 🌱')}
+        ${doneAll.length > doneList.length ? `<p class="small muted">Showing your ${doneList.length} most recent. See all of them in My Progress.</p>` : ''}
+      </div>
+      <div role="tabpanel" id="panel-later" aria-labelledby="tab-later" ${tab === 'later' ? '' : 'hidden'}>
+        ${postponed.length ? '<p class="small muted" style="margin:.6rem 0 0">These come back to your list when their reminder goes off.</p>' : ''}
+        ${taskList(postponed, 'Nothing saved for later. When you press "Later" on a task, it waits here with its reminder time.')}
+      </div>
     </div>
     <div class="card">
       <h3>🎯 Study goals</h3>
@@ -964,6 +974,12 @@ document.addEventListener('click', async (e) => {
   const ds = t.dataset;
 
   if (ds.go) { go(ds.go); return; }
+  if (ds.dtab) {
+    S.doneTab = ds.dtab;
+    $$('[data-dtab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+    $('#panel-done').hidden = ds.dtab !== 'done'; $('#panel-later').hidden = ds.dtab !== 'later';
+    return;
+  }
   if (ds.act && ds.id) { handleTaskAction(ds.act, ds.id); return; }
 
   // dashboard

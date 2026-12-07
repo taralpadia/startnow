@@ -206,3 +206,10 @@ table.data th { color: var(--muted); font-size: .8rem; text-transform: uppercase
   #logoutBtn { padding: .35rem .6rem; }
   .topnav .inner { gap: .35rem; }
 }
+
+/* tabs inside a card */
+.seg { display: flex; gap: .3rem; background: var(--soft); border-radius: 999px; padding: .25rem; }
+.seg button { flex: 1; border: 0; background: transparent; color: var(--muted); font: 700 .92rem var(--sans); padding: .55rem .6rem; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; white-space: nowrap; min-height: 40px; }
+.seg button[aria-selected="true"] { background: var(--card); color: var(--deep); box-shadow: 0 2px 8px rgba(122, 92, 199, .15); }
+.seg button .tag { font-size: .72rem; }
+@media (max-width: 400px) { .seg button { font-size: .84rem; padding: .5rem .4rem; } }
