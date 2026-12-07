@@ -26,7 +26,7 @@ router.get('/state', wrap(async (req, res) => {
   const uid = req.user.id;
   await q('UPDATE users SET last_seen=now() WHERE id=$1', [uid]);
   const [user, tasks, goals, checks, journal, sessions, partners, ach, notes] = await Promise.all([
-    q('SELECT id, email, name, avatar, tz, settings, meta, created_at FROM users WHERE id=$1', [uid]),
+    q('SELECT id, email, name, avatar, tz, settings, meta, age, college, course, study_year, profile_complete, created_at FROM users WHERE id=$1', [uid]),
     q('SELECT id, title, due_date, due_time, important, status, completed_at, celebrated, snooze_at, remind_at, reminded, created_at FROM tasks WHERE user_id=$1 ORDER BY due_date, due_time NULLS LAST, id', [uid]),
     q('SELECT id, text, target_date, achieved, achieved_at, created_at FROM goals WHERE user_id=$1 ORDER BY achieved, id', [uid]),
     q('SELECT id, day, energy, feelings, influences, motivation, focus, step FROM checkins WHERE user_id=$1 ORDER BY day', [uid]),
@@ -48,25 +48,43 @@ router.get('/state', wrap(async (req, res) => {
 }));
 
 // ---- profile & settings ----
+const STUDY_YEARS = ['1st year', '2nd year', '3rd year', '4th year', '5th year', 'Postgraduate', 'PhD', 'Other'];
+
 router.patch('/me', wrap(async (req, res) => {
   const uid = req.user.id;
-  const cur = (await q('SELECT tz, settings, meta FROM users WHERE id=$1', [uid])).rows[0];
-  const name = req.body.name !== undefined ? str(req.body.name, 80) : undefined;
-  const tz = req.body.tz ? safeTz(str(req.body.tz, 60)) : cur.tz;
+  const cur = (await q('SELECT name, age, college, course, study_year, tz, settings, meta FROM users WHERE id=$1', [uid])).rows[0];
+  const b = req.body;
+  const profile = { name: cur.name, age: cur.age, college: cur.college, course: cur.course, study_year: cur.study_year };
+  if (b.name !== undefined) {
+    profile.name = str(b.name, 80);
+    if (profile.name.length < 2) return bad(res, 'Please enter your name.');
+  }
+  if (b.age !== undefined) {
+    const age = parseInt(b.age, 10);
+    if (!Number.isInteger(age) || age < 15 || age > 100) return bad(res, 'Please enter an age between 15 and 100.');
+    profile.age = age;
+  }
+  if (b.college !== undefined) profile.college = str(b.college, 120) || null;
+  if (b.course !== undefined) profile.course = str(b.course, 120) || null;
+  if (b.study_year !== undefined) profile.study_year = STUDY_YEARS.includes(b.study_year) ? b.study_year : null;
+  const complete = Boolean(profile.name && profile.name.length >= 2 && profile.age);
+
+  const tz = b.tz ? safeTz(str(b.tz, 60)) : cur.tz;
   const settings = { ...cur.settings };
-  if (req.body.settings) {
-    const s = req.body.settings;
+  if (b.settings) {
+    const s = b.settings;
     if (s.celebrations !== undefined) settings.celebrations = Boolean(s.celebrations);
     if (s.reminders !== undefined) settings.reminders = Boolean(s.reminders);
     if (s.focusGoal !== undefined) settings.focusGoal = Math.min(600, Math.max(5, parseInt(s.focusGoal, 10) || 30));
     if (s.lead !== undefined && [15, 60, 180, 1440].includes(Number(s.lead))) settings.lead = Number(s.lead);
   }
   const meta = { ...cur.meta };
-  if (req.body.meta && Array.isArray(req.body.meta.ms)) meta.ms = req.body.meta.ms.map((x) => str(x, 60)).slice(-200);
-  await q('UPDATE users SET name=COALESCE($2,name), tz=$3, settings=$4, meta=$5 WHERE id=$1',
-    [uid, name || null, tz, settings, meta]);
+  if (b.meta && Array.isArray(b.meta.ms)) meta.ms = b.meta.ms.map((x) => str(x, 60)).slice(-200);
+  await q(`UPDATE users SET name=$2, age=$3, college=$4, course=$5, study_year=$6, profile_complete=$7,
+             tz=$8, settings=$9, meta=$10 WHERE id=$1`,
+  [uid, profile.name, profile.age, profile.college, profile.course, profile.study_year, complete, tz, settings, meta]);
   if (tz !== cur.tz || settings.lead !== cur.settings.lead) await refreshAllForUser(uid);
-  res.json({ ok: true, settings, meta, tz });
+  res.json({ ok: true, settings, meta, tz, ...profile, profile_complete: complete });
 }));
 
 // ---- tasks ----

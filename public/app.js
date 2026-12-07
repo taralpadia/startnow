@@ -51,6 +51,7 @@ const ACHIEVEMENTS = [
   ['five_reflections', '🪞', '5 reflections'], ['goal_achieved', '🎉', 'Goal achieved'], ['focus_goal', '🔥', 'Daily focus goal'],
   ['part_done', '🧩', 'Finished my part'], ['first_finish', '🥇', 'First to finish'],
 ];
+const STUDY_YEARS = ['1st year', '2nd year', '3rd year', '4th year', '5th year', 'Postgraduate', 'PhD', 'Other'];
 const PREVIEW_ROOMS = [
   { id: 'r1', name: '📚 Library Silent Room', people: 6, desc: '50-minute blocks, cameras off.' },
   { id: 'r2', name: '💻 Late-night Coders', people: 4, desc: 'Lab assignments and debugging together.' },
@@ -200,9 +201,12 @@ async function load() {
   if (res.status === 401) { showLanding(); return; }
   S.data = await res.json();
   $('#landing').classList.add('hidden');
-  $('#app').classList.remove('hidden');
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (tz && tz !== S.data.user.tz) api('PATCH', '/api/me', { tz }).then(() => { S.data.user.tz = tz; }).catch(() => {});
+  if (!S.data.user.profile_complete) { showSetup(); return; }
+  $('#setup').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  updateAvatar();
   route();
   updateBell();
   handleNotifications(S.data.notifications);
@@ -216,10 +220,11 @@ async function refresh() {
 }
 function showLanding() {
   $('#app').classList.add('hidden');
+  $('#setup').classList.add('hidden');
   $('#landing').classList.remove('hidden');
   if (new URLSearchParams(location.search).get('login') === 'failed') $('#loginError').classList.remove('hidden');
 }
-const SECTIONS = ['dashboard', 'understand', 'breakdown', 'focus', 'firstaid', 'together', 'progress'];
+const SECTIONS = ['dashboard', 'understand', 'breakdown', 'focus', 'firstaid', 'together', 'progress', 'profile'];
 function route() {
   const h = location.hash.replace('#', '');
   const sec = SECTIONS.includes(h) ? h : 'dashboard';
@@ -227,6 +232,7 @@ function route() {
   $$('.section').forEach((s) => s.classList.toggle('active', s.id === `sec-${sec}`));
   $$('#navlinks a').forEach((a) => { const on = a.dataset.sec === sec; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const active = $(`#navlinks a[data-sec="${sec}"]`); if (active) active.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  $('#profileBtn').classList.toggle('active', sec === 'profile');
   renderSection(sec);
   window.scrollTo({ top: 0 });
 }
@@ -234,7 +240,7 @@ function go(sec) { if (location.hash === `#${sec}`) route(); else location.hash 
 function renderSection(sec) {
   if (!S.data) return;
   ({ dashboard: renderDashboard, understand: renderUnderstand, breakdown: renderBreakdown, focus: renderFocus,
-    firstaid: renderFirstAid, together: renderTogether, progress: renderProgress })[sec]();
+    firstaid: renderFirstAid, together: renderTogether, progress: renderProgress, profile: renderProfile })[sec]();
 }
 
 // ------------------------------------------------------------------ task rendering (shared)
@@ -825,6 +831,62 @@ function renderProgress() {
   </div>`;
 }
 
+// ------------------------------------------------------------------ profile (setup after first sign-in + My profile)
+function initials(name) { return (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'; }
+function avatarHtml(u) { return u.avatar ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer">` : esc(initials(u.name)); }
+function updateAvatar() { const b = $('#profileBtn'); if (b && S.data) b.innerHTML = avatarHtml(S.data.user); }
+
+function profileFields(u, prefix) {
+  return `
+    <div class="full"><label class="f" for="${prefix}-name">Your name <span class="req">*</span></label>
+      <input id="${prefix}-name" name="name" type="text" required minlength="2" maxlength="80" value="${esc(u.name || '')}" autocomplete="name"></div>
+    <div><label class="f" for="${prefix}-age">Age <span class="req">*</span></label>
+      <input id="${prefix}-age" name="age" type="number" required min="15" max="100" inputmode="numeric" value="${u.age ?? ''}"></div>
+    <div><label class="f" for="${prefix}-year">Year of study</label>
+      <select id="${prefix}-year" name="study_year"><option value="">Choose…</option>${STUDY_YEARS.map((y) => `<option ${u.study_year === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+    <div class="full"><label class="f" for="${prefix}-college">College or university</label>
+      <input id="${prefix}-college" name="college" type="text" maxlength="120" value="${esc(u.college || '')}" placeholder="e.g. IIT Madras"></div>
+    <div class="full"><label class="f" for="${prefix}-course">Course</label>
+      <input id="${prefix}-course" name="course" type="text" maxlength="120" value="${esc(u.course || '')}" placeholder="e.g. B.Tech Computer Science"></div>`;
+}
+const profilePayload = (f) => ({ name: f.name.value.trim(), age: f.age.value, study_year: f.study_year.value, college: f.college.value.trim(), course: f.course.value.trim() });
+
+function showSetup() {
+  const u = S.data.user;
+  $('#app').classList.add('hidden');
+  $('#setup').classList.remove('hidden');
+  $('#setupForm').innerHTML = `
+    <div class="row" style="margin-bottom:.4rem"><div class="avatar-lg">${avatarHtml(u)}</div><div><b>${esc(u.email)}</b><div class="small muted">Signed in with Google</div></div></div>
+    <div class="pform">${profileFields(u, 'su')}</div>
+    <p class="small muted"><span class="req">*</span> required. Only you and the Start Now admins can see these details.</p>
+    <button class="btn" type="submit" style="width:100%;justify-content:center;margin-top:.4rem">Start using Start Now →</button>`;
+  $('#su-name').focus();
+}
+
+function renderProfile() {
+  const u = S.data.user;
+  const joined = new Date(u.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  $('#sec-profile').innerHTML = `
+  <div class="sec-head"><h1>👤 My profile</h1><p>Update your details any time. Changes save to your account on every device.</p></div>
+  <div class="grid g2">
+    <form class="card" id="profileForm">
+      <div class="row" style="margin-bottom:.5rem"><div class="avatar-lg">${avatarHtml(u)}</div><div><h2 style="margin:0">${esc(u.name)}</h2><div class="small muted">${[u.age ? `${u.age} years` : '', u.study_year, u.course, u.college].filter(Boolean).map(esc).join(' · ')}</div></div></div>
+      <div class="pform">${profileFields(u, 'pf')}</div>
+      <button class="btn" type="submit" style="margin-top:1rem">Save changes</button>
+    </form>
+    <div class="stack">
+      <div class="card blue"><h3>🔐 Account</h3>
+        <div class="kv small"><span>Email</span><b>${esc(u.email)}</b></div>
+        <div class="kv small"><span>Sign-in</span><span>Google</span></div>
+        <div class="kv small"><span>Member since</span><span>${joined}</span></div>
+        <div class="kv small"><span>Time zone</span><span>${esc(u.tz)}</span></div>
+        <p class="small muted">Your photo and email come from your Google account.</p></div>
+      <div class="card"><h3>⚙️ Reminders & celebrations</h3><p class="small muted">Reminder timing, notifications, celebration animations and your daily focus goal are on your dashboard.</p><button class="btn ghost sm" data-go="dashboard">Open dashboard settings</button></div>
+      <div class="card lav"><h3>🔒 Privacy</h3><p class="small">Your tasks, check-ins and reflections are private to you. Study group members only see your name and group progress. Start Now admins can view your data to support the service and research.</p></div>
+    </div>
+  </div>`;
+}
+
 // ------------------------------------------------------------------ notifications (in-app + push)
 function updateBell() {
   const n = S.data.notifications.filter((x) => !x.seen).length;
@@ -881,7 +943,8 @@ async function subscribePush() {
 }
 async function enableNotifications() {
   if (!('Notification' in window)) { toast('This browser does not support notifications.'); return; }
-  const p = await Notification.requestPermission();
+  let p = 'denied';
+  try { p = await Notification.requestPermission(); } catch { /* blocked in this browser */ }
   if (p === 'granted') { await subscribePush().catch((e) => console.warn(e)); toast('🔔 Notifications are on.'); }
   else toast('Notifications were not allowed. You will still see reminders here.');
   if (S.section === 'dashboard') renderDashboard();
@@ -1052,6 +1115,26 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('submit', async (e) => {
   const f = e.target; e.preventDefault();
+  if (f.id === 'setupForm' || f.id === 'profileForm') {
+    const body = profilePayload(f);
+    const age = Number(body.age);
+    if (body.name.length < 2) { toast('Please enter your name.'); return; }
+    if (!Number.isInteger(age) || age < 15 || age > 100) { toast('Please enter an age between 15 and 100.'); return; }
+    const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+    try {
+      const r = await api('PATCH', '/api/me', body);
+      Object.assign(S.data.user, { name: r.name, age: r.age, college: r.college, course: r.course, study_year: r.study_year, profile_complete: r.profile_complete });
+      updateAvatar();
+      if (f.id === 'setupForm') {
+        $('#setup').classList.add('hidden'); $('#app').classList.remove('hidden');
+        if (location.hash !== '#dashboard') location.hash = 'dashboard'; else route();
+        handleNotifications(S.data.notifications);
+        celebrate('medium', `Welcome, ${r.name.split(' ')[0]}! Let's get started.`);
+      } else { toast('Profile saved. ✨'); renderProfile(); }
+    } catch (err) { toast(`⚠️ ${err.message}`); }
+    btn.disabled = false;
+    return;
+  }
   if (f.id === 'addTask') return act(async () => { await api('POST', '/api/tasks', { title: f.title.value, due_date: f.date.value, due_time: f.time.value || null, important: f.important.checked }); await refresh(); toast('Task added.'); $('#addTask input[name="title"]')?.focus(); });
   if (f.id === 'addGoal') return act(async () => { await api('POST', '/api/goals', { text: f.text.value, target_date: f.target.value || null }); await refresh(); });
   if (f.id === 'addWin') return act(async () => { await api('POST', '/api/journal', { type: 'win', text: f.text.value, day: todayStr() }); await refresh(); celebrate('small', 'Win logged!'); await ensureAch('logged_win', 'Logged a win'); });
@@ -1077,12 +1160,14 @@ setInterval(pollNotifications, 30000);
 setInterval(() => { if (S.data && S.section === 'dashboard' && !document.querySelector('.modal-bg') && !document.activeElement?.matches('input, textarea, select')) renderDashboard(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNotifications(); });
 
-if ('serviceWorker' in navigator) {
+try {
+  if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').then(() => {
     if (S.data && 'Notification' in window && Notification.permission === 'granted') subscribePush().catch(() => {});
   }).catch(() => {});
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'navigate') go(e.data.section || 'dashboard'); });
-}
+  }
+} catch { /* service workers unavailable (private mode or embedded frame) */ }
 
 load().then(() => {
   if ('Notification' in window && Notification.permission === 'granted') subscribePush().catch(() => {});

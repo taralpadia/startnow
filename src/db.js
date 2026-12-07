@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_seen TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Profile details collected on the setup page after first sign-in.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS age INT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS college TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS course TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS study_year TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_complete BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS tasks (
   id SERIAL PRIMARY KEY,

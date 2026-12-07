@@ -50,6 +50,7 @@ router.get('/overview', wrap(async (req, res) => {
     (SELECT count(*) FROM users) AS users,
     (SELECT count(*) FROM users WHERE last_seen > now() - interval '7 days') AS active7,
     (SELECT count(*) FROM users WHERE created_at > now() - interval '7 days') AS new7,
+    (SELECT round(avg(age)) FROM users WHERE age IS NOT NULL) AS avg_age,
     (SELECT count(*) FROM tasks) AS tasks,
     (SELECT count(*) FROM tasks WHERE status='done') AS tasks_done,
     (SELECT count(*) FROM tasks WHERE status='postponed') AS tasks_postponed,
@@ -70,7 +71,7 @@ router.get('/overview', wrap(async (req, res) => {
 }));
 
 router.get('/users', wrap(async (req, res) => {
-  const r = await q(`SELECT u.id, u.email, u.name, u.avatar, u.created_at, u.last_seen,
+  const r = await q(`SELECT u.id, u.email, u.name, u.avatar, u.age, u.college, u.course, u.study_year, u.profile_complete, u.created_at, u.last_seen,
       (SELECT count(*) FROM tasks t WHERE t.user_id=u.id) AS tasks,
       (SELECT count(*) FROM tasks t WHERE t.user_id=u.id AND t.status='done') AS done,
       (SELECT count(*) FROM tasks t WHERE t.user_id=u.id AND t.status='postponed') AS postponed,
@@ -88,7 +89,7 @@ router.get('/users', wrap(async (req, res) => {
 router.get('/users/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
   const [user, tasks, goals, checks, journal, sessions, partners, ach, groups, notes] = await Promise.all([
-    q('SELECT id, email, name, avatar, tz, settings, created_at, last_seen FROM users WHERE id=$1', [id]),
+    q('SELECT id, email, name, avatar, age, college, course, study_year, profile_complete, tz, settings, created_at, last_seen FROM users WHERE id=$1', [id]),
     q('SELECT * FROM tasks WHERE user_id=$1 ORDER BY due_date DESC, id DESC', [id]),
     q('SELECT * FROM goals WHERE user_id=$1 ORDER BY id DESC', [id]),
     q('SELECT * FROM checkins WHERE user_id=$1 ORDER BY day DESC', [id]),

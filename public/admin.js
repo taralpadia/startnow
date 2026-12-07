@@ -24,6 +24,13 @@ function modal(html, onMount) {
   $('#modalRoot').appendChild(bg); if (onMount) onMount(bg.querySelector('.modal'), close);
   return close;
 }
+function confirmDlg(text, yes = 'Yes', danger = true) {
+  return new Promise((resolve) => {
+    modal(`<div style="max-width:420px;margin:auto;text-align:center"><div class="big-emoji">⚠️</div><h2>${esc(text)}</h2>
+      <div class="row" style="justify-content:center;margin-top:1rem"><button class="btn ghost" data-r="0">Cancel</button><button class="btn ${danger ? 'danger' : ''}" data-r="1">${esc(yes)}</button></div></div>`,
+    (m, close) => m.querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { close(); resolve(b.dataset.r === '1'); }; }));
+  });
+}
 function showLogin() { $('#panel').classList.add('hidden'); $('#login').classList.remove('hidden'); }
 function showPanel() { $('#login').classList.add('hidden'); $('#panel').classList.remove('hidden'); render(); }
 
@@ -49,7 +56,7 @@ async function overview(c) {
   const stat = (n, l, cls = '') => `<div class="stat card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   c.innerHTML = `<div class="sec-head"><h1>📊 Overview</h1><p>How students are using Start Now.</p></div>
   <div class="grid g3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
-    ${stat(t.users, 'Students', 'lav')}${stat(t.active7, 'Active in last 7 days', 'blue')}${stat(t.new7, 'New this week', 'blush')}
+    ${stat(t.users, 'Students', 'lav')}${stat(t.avg_age ?? '–', 'Average age')}${stat(t.active7, 'Active in last 7 days', 'blue')}${stat(t.new7, 'New this week', 'blush')}
     ${stat(t.tasks_done + ' / ' + t.tasks, 'Tasks done / total')}${stat(t.tasks_postponed, 'Saved for later')}${stat(t.checkins, 'Check-ins')}
     ${stat(t.focus_minutes, 'Focus minutes')}${stat(t.journal, 'Reflections & wins')}${stat(t.groups, 'Study groups')}
     ${stat(t.emails_sent, 'Emails sent')}${stat(t.push_devices, 'Devices with notifications')}
@@ -65,9 +72,9 @@ async function overview(c) {
 async function users(c) {
   const { users: list } = await api('GET', '/users');
   c.innerHTML = `<div class="sec-head"><div class="row between"><div><h1>👥 Users</h1><p>${list.length} students. Click a row to see their data and progress.</p></div>
-    <input type="search" id="userSearch" placeholder="Search name or email" aria-label="Search users"></div></div>
+    <input type="search" id="userSearch" placeholder="Search name, email, college" aria-label="Search users"></div></div>
   <div class="card scroll-x"><table class="data" id="userTable"><thead><tr><th>Student</th><th>Joined</th><th>Last seen</th><th>Tasks (done/total)</th><th>Saved for later</th><th>Check-ins</th><th>Focus min</th><th>Active days (7)</th><th>Groups</th></tr></thead>
-  <tbody>${list.map((u) => `<tr class="clickable" data-uid="${u.id}" data-q="${esc((u.name + ' ' + u.email).toLowerCase())}"><td><div class="uname">${esc(u.name)}</div><div class="small muted">${esc(u.email)}</div></td><td>${day(u.created_at)}</td><td>${ago(u.last_seen)}</td>
+  <tbody>${list.map((u) => `<tr class="clickable" data-uid="${u.id}" data-q="${esc([u.name, u.email, u.college, u.course].join(' ').toLowerCase())}"><td><div class="uname">${esc(u.name)}${u.profile_complete ? '' : ' <span class="tag pill-warn">profile not set up</span>'}</div><div class="small muted">${esc(u.email)}</div><div class="small muted">${[u.age ? `${u.age} yrs` : '', u.study_year, u.course, u.college].filter(Boolean).map(esc).join(' · ')}</div></td><td>${day(u.created_at)}</td><td>${ago(u.last_seen)}</td>
     <td>${u.done}/${u.tasks}<div class="bar" style="width:90px"><i style="width:${u.tasks > 0 ? (u.done / u.tasks) * 100 : 0}%"></i></div></td><td>${u.postponed}</td><td>${u.checkins}</td><td>${u.focus_minutes}</td><td>${u.active_days}/7</td><td>${u.groups}</td></tr>`).join('')}</tbody></table>
   ${list.length ? '' : '<p class="empty">No students yet.</p>'}</div>`;
   $('#userSearch').oninput = (e) => { const v = e.target.value.toLowerCase(); $$('#userTable tbody tr').forEach((r) => { r.style.display = r.dataset.q.includes(v) ? '' : 'none'; }); };
@@ -81,7 +88,8 @@ async function userDetail(id) {
   const focus = d.sessions.reduce((a, s) => a + s.minutes, 0);
   const tbl = (head, rows) => (rows.length ? `<div class="scroll-x"><table class="data"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>` : '<p class="empty">None.</p>');
   modal(`<div class="detail">
-    <div class="row between"><div><h2 style="text-align:left">${esc(u.name)}</h2><div class="muted small">${esc(u.email)} · joined ${day(u.created_at)} · last seen ${ago(u.last_seen)} · ${esc(u.tz)}</div></div><button class="btn ghost sm" data-close>Close</button></div>
+    <div class="row between"><div><h2 style="text-align:left">${esc(u.name)}</h2><div class="muted small">${esc(u.email)} · joined ${day(u.created_at)} · last seen ${ago(u.last_seen)} · ${esc(u.tz)}</div>
+      <div class="small"><b>Age:</b> ${u.age ?? '–'} · <b>Year:</b> ${esc(u.study_year || '–')} · <b>Course:</b> ${esc(u.course || '–')} · <b>College:</b> ${esc(u.college || '–')}</div></div><button class="btn ghost sm" data-close>Close</button></div>
     <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
       <div class="stat card lav"><div class="n">${tasksDone}/${d.tasks.length}</div><div class="l">Tasks done</div></div>
       <div class="stat card blue"><div class="n">${d.checks.length}</div><div class="l">Check-ins</div></div>
@@ -107,7 +115,7 @@ async function userDetail(id) {
     m.querySelector('[data-close]').onclick = close;
     m.querySelector('#unSend').onclick = async () => { try { await api('POST', `/users/${id}/notify`, { title: $('#unTitle', m).value, body: $('#unBody', m).value }); toast('Notice sent.'); } catch (e) { toast(e.message); } };
     m.querySelector('#delUser').onclick = async () => {
-      if (!confirm(`Delete ${u.email} and all their data? This cannot be undone.`)) return;
+      if (!(await confirmDlg(`Delete ${u.email} and all their data? This cannot be undone.`, 'Delete account'))) return;
       try { await api('DELETE', `/users/${id}`); close(); toast('Account deleted.'); render(); } catch (e) { toast(e.message); }
     };
   });
@@ -123,7 +131,7 @@ async function groups(c) {
     <table class="data"><tr><th>Member</th><th>Status</th><th>Finished</th></tr>${(g.members || []).map((m) => `<tr><td>${esc(m.email)} ${m.role === 'owner' ? '<span class="tag">owner</span>' : ''}</td><td>${m.joined ? 'joined' : 'invited, pending'}</td><td>${dt(m.finished_at)}</td></tr>`).join('')}</table>
     ${g.parts ? `<table class="data" style="margin-top:.5rem"><tr><th>Part</th><th>Assignee</th><th>Done</th></tr>${g.parts.map((p) => `<tr><td>${esc(p.title)}</td><td>${esc(p.assignee)}</td><td>${dt(p.completed_at)}</td></tr>`).join('')}</table>` : ''}
     <button class="btn danger sm" data-gdel="${g.id}" style="margin-top:.7rem">Delete group</button></div>`).join('') || '<div class="card"><p class="empty">No groups yet.</p></div>'}</div>`;
-  $$('[data-gdel]').forEach((b) => { b.onclick = async () => { if (!confirm('Delete this group for all members?')) return; await api('DELETE', `/groups/${b.dataset.gdel}`); render(); }; });
+  $$('[data-gdel]').forEach((b) => { b.onclick = async () => { if (!(await confirmDlg('Delete this group for all members?', 'Delete group'))) return; await api('DELETE', `/groups/${b.dataset.gdel}`); render(); }; });
 }
 
 // ---------- emails ----------
@@ -141,7 +149,7 @@ async function notices(c) {
   c.innerHTML = `<div class="sec-head"><h1>📣 Notices</h1><p>Send a notification to every student. It appears in the app and as a push notification on devices that allowed it.</p></div>
   <div class="card" style="max-width:640px"><label class="f">Title</label><input id="bTitle" type="text" maxlength="120" style="width:100%" placeholder="e.g. Exam week tips are up 💜">
   <label class="f">Message</label><textarea id="bBody" maxlength="500"></textarea><button class="btn" id="bSend" style="margin-top:.6rem">Send to all students</button></div>`;
-  $('#bSend').onclick = async () => { if (!confirm('Send this to every student?')) return; try { const r = await api('POST', '/broadcast', { title: $('#bTitle').value, body: $('#bBody').value }); toast(`Sent to ${r.sent} students.`); } catch (e) { toast(e.message); } };
+  $('#bSend').onclick = async () => { if (!(await confirmDlg('Send this to every student?', 'Send', false))) return; try { const r = await api('POST', '/broadcast', { title: $('#bTitle').value, body: $('#bBody').value }); toast(`Sent to ${r.sent} students.`); } catch (e) { toast(e.message); } };
 }
 
 // ---------- system & backup ----------
@@ -171,7 +179,7 @@ async function system(c) {
   $('#runRem').onclick = async () => { const r = await api('POST', '/run-reminders', {}); toast(`Sent ${r.sent || 0} reminders.`); render(); };
   $('#restoreBtn').onclick = async () => {
     const f = $('#restoreFile').files[0]; if (!f) { toast('Choose a backup file first.'); return; }
-    if (!confirm('Replace ALL current data with this backup?')) return;
+    if (!(await confirmDlg('Replace ALL current data with this backup?', 'Restore'))) return;
     try {
       const data = JSON.parse(await f.text());
       const r = await api('POST', '/import', data);

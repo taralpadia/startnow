@@ -33,11 +33,21 @@
     </div>
   </div>
 
+  <!-- First sign-in: profile setup -->
+  <div id="setup" class="landing hidden">
+    <div class="box" style="max-width:520px;width:100%">
+      <div style="font-size:2.6rem">🌱</div>
+      <h1 style="font-size:clamp(2rem,6vw,2.8rem)">Welcome to Start Now</h1>
+      <p class="muted">Let's set up your profile. It takes less than a minute, and you can change it any time from <b>My profile</b>.</p>
+      <form id="setupForm" class="card" style="text-align:left;margin-top:1rem"></form>
+    </div>
+  </div>
+
   <!-- Signed-in app -->
   <div id="app" class="hidden">
     <nav class="topnav" aria-label="Main">
       <div class="inner">
-        <a class="brand" href="#dashboard">🌱 Start Now</a>
+        <a class="brand" href="#dashboard" aria-label="Start Now home">🌱 <span class="bt">Start Now</span></a>
         <div class="navlinks" id="navlinks">
           <a href="#dashboard" data-sec="dashboard">🏠 My Dashboard</a>
           <a href="#understand" data-sec="understand">💭 Understand Yourself</a>
@@ -47,6 +57,7 @@
           <a href="#together" data-sec="together">🤝 Study Together</a>
           <a href="#progress" data-sec="progress">📈 My Progress</a>
         </div>
+        <a class="iconbtn avatar" id="profileBtn" href="#profile" aria-label="My profile" title="My profile"></a>
         <button class="iconbtn" id="bellBtn" aria-label="Notifications">🔔<span class="badge hidden" id="bellCount">0</span></button>
         <button class="btn ghost sm" id="logoutBtn">Log out</button>
       </div>
@@ -62,6 +73,7 @@
       <section id="sec-firstaid" class="section"></section>
       <section id="sec-together" class="section"></section>
       <section id="sec-progress" class="section"></section>
+      <section id="sec-profile" class="section"></section>
     </main>
   </div>
 
