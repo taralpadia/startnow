@@ -1,0 +1,10 @@
+{
+  "name": "Start Now",
+  "short_name": "Start Now",
+  "description": "A calm study companion for college students",
+  "start_url": "/#dashboard",
+  "display": "standalone",
+  "background_color": "#FBF6EE",
+  "theme_color": "#7A5CC7",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
